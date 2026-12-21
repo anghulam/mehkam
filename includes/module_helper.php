@@ -225,17 +225,18 @@ function pkg_public_catalog($conn) {
         $coreOn = []; foreach ($core as $k => $_) if (($pf[$k] ?? '0') === '1') $coreOn[] = $k;
         $modOn  = []; foreach ($modKeys as $k) if (($pf['mod_' . $k] ?? '0') === '1') $modOn[] = $k;
         $list[] = [
-            'id'       => (int)$id,
-            'name'     => $p['name'],
-            'price'    => (float)$p['price_yearly'],
-            'featured' => ($i === 1),
-            'users'    => pkg_effective_limit($p, $pf, 'max_users'),
-            'cases'    => pkg_effective_limit($p, $pf, 'max_cases'),
-            'clients'  => (int)($pf['max_clients'] ?? 0),
-            'storage'  => (int)($pf['storage_mb'] ?? 0),
-            'feats'    => $pf,
-            'core_on'  => $coreOn,
-            'mod_on'   => $modOn,
+            'id'            => (int)$id,
+            'name'          => $p['name'],
+            'price'         => (float)$p['price_yearly'],
+            'price_monthly' => (float)$p['price_monthly'],
+            'featured'      => ($i === 1),
+            'users'         => pkg_effective_limit($p, $pf, 'max_users'),
+            'cases'         => pkg_effective_limit($p, $pf, 'max_cases'),
+            'clients'       => (int)($pf['max_clients'] ?? 0),
+            'storage'       => (int)($pf['storage_mb'] ?? 0),
+            'feats'         => $pf,
+            'core_on'       => $coreOn,
+            'mod_on'        => $modOn,
         ];
         $i++;
     }

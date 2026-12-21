@@ -6,8 +6,7 @@ require_once '../includes/payment_helper.php';
 
 
 $pkg_id        = (int)($_GET['package'] ?? $_POST['package_id'] ?? 0);
-// التسعير سنوي فقط في كل مسارات التسجيل — لا خيار شهري إطلاقاً
-$billing_cycle = 'yearly';
+$billing_cycle = in_array($_GET['billing'] ?? $_POST['billing_cycle'] ?? 'monthly', ['monthly','yearly']) ? ($_GET['billing'] ?? $_POST['billing_cycle'] ?? 'monthly') : 'monthly';
 $is_custom     = !empty($_GET['custom']) || !empty($_POST['is_custom']);
 
 // بيانات الباقة المخصصة من URL
@@ -25,7 +24,7 @@ $feat_label_map = [
 ];
 
 // تحميل أسعار الميزات للباقة المخصصة
-$fp = []; $fp_base_u = 3; $fp_base_c = 50; $fp_base_p = 0;
+$fp = []; $fp_base_u = 3; $fp_base_c = 50; $fp_base_p = 0; $fp_base_p_monthly = 0;
 try {
     $fpr = $conn->query("SELECT * FROM feature_prices ORDER BY sort_order");
     if ($fpr) while ($fr = $fpr->fetch_assoc()) $fp[$fr['feature_key']] = $fr;
@@ -35,7 +34,12 @@ try {
     if ($r2 && $v=$r2->fetch_assoc()) $fp_base_c = max(1,(int)$v['setting_value']);
     $r3 = $conn->query("SELECT setting_value FROM site_content WHERE setting_key='custom_base_price' LIMIT 1");
     if ($r3 && $v=$r3->fetch_assoc()) $fp_base_p = max(0,(float)$v['setting_value']);
+    $r4 = $conn->query("SELECT setting_value FROM site_content WHERE setting_key='custom_base_price_monthly' LIMIT 1");
+    if ($r4 && $v=$r4->fetch_assoc()) $fp_base_p_monthly = max(0,(float)$v['setting_value']);
 } catch(\Exception $e) {}
+
+// السعر الأساسي الفعلي حسب دورة الفوترة
+$fp_base_p_eff = ($billing_cycle === 'monthly' && $fp_base_p_monthly > 0) ? $fp_base_p_monthly : $fp_base_p;
 
 // الموديولات الإضافية تظهر تلقائياً كخيارات في الباقة المخصصة
 require_once '../includes/module_helper.php';
@@ -150,8 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $trial_row = $conn->query("SELECT setting_value FROM site_content WHERE setting_key='trial_days' LIMIT 1");
                 $trial_days = ($trial_row && $td = $trial_row->fetch_assoc()) ? max(1,(int)$td['setting_value']) : 14;
 
-                // التسجيل العام يُنشئ دائماً باشتراك سنوي — لا مدخل يقدر يغيّرها لشهري
-                $bc = 'yearly';
+                $bc = in_array($_POST['billing_cycle'] ?? 'monthly', ['monthly','yearly']) ? $_POST['billing_cycle'] : 'monthly';
 
                 // ── التأكد من وجود أعمدة الدفع في جدول offices (توافق مع قواعد بيانات قديمة) ──
                 // يُنفَّذ خارج المعاملة لأن أوامر ALTER تُنهي المعاملة ضمنياً في MySQL
@@ -1088,6 +1091,7 @@ if (_nav) _nav.classList.add('scrolled');
             }
             $fdata   = $fp[$fk] ?? null;
             $price_y = $fdata ? (float)$fdata['price_yearly'] : 0;
+            $price_m = $fdata ? (float)$fdata['price_monthly'] : 0;
             $label   = $feat_label_map[$fk] ?? $fk;
             $icon    = $feat_icons_builder[$fi] ?? ($fdata['feature_icon'] ?? 'puzzle-piece');
           ?>
@@ -1095,6 +1099,7 @@ if (_nav) _nav.classList.add('scrolled');
             <label class="feat-card" id="fc_<?= $fk ?>"
                    data-key="<?= $fk ?>"
                    data-price-yearly="<?= $price_y ?>"
+                   data-price-monthly="<?= $price_m ?>"
                    onclick="toggleFeat(this)">
               <div class="feat-card-inner">
                 <div class="feat-check-badge"><i class="fas fa-check"></i></div>
@@ -1148,10 +1153,10 @@ if (_nav) _nav.classList.add('scrolled');
         <!-- ملخص السعر (للباقة المخصصة) -->
         <div class="fs-summary" style="margin-top:24px">
           <div class="fs-price-block">
-            <div class="fs-price-label">السعر التقديري السنوي</div>
+            <div class="fs-price-label">السعر التقديري <?= $billing_cycle==='monthly' ? 'الشهري' : 'السنوي' ?></div>
             <div style="display:flex;align-items:baseline;gap:6px">
-              <span class="fs-price-num" id="totalPriceVal"><?= number_format($fp_base_p,0) ?></span>
-              <span class="fs-price-currency">ر.س / سنة</span>
+              <span class="fs-price-num" id="totalPriceVal"><?= number_format($billing_cycle==='monthly' && $fp_base_p_monthly > 0 ? $fp_base_p_monthly : $fp_base_p, 0) ?></span>
+              <span class="fs-price-currency">ر.س / <?= $billing_cycle==='monthly' ? 'شهر' : 'سنة' ?></span>
             </div>
             <div class="fs-price-note" style="margin-top:6px">* السعر النهائي يُحدده الفريق بعد المراجعة</div>
           </div>
@@ -1263,6 +1268,16 @@ if (_nav) _nav.classList.add('scrolled');
               <?php if (!$is_custom): ?>
               <!-- ① الباقة -->
               <div class="rp-section">اختيار الباقة</div>
+
+              <!-- toggle شهري/سنوي -->
+              <div class="rp-billing-wrap mb-3">
+                <button type="button" class="rp-billing-btn <?= $billing_cycle==='monthly'?'on':'' ?>" onclick="switchBillingCycle('monthly')">
+                  <i class="fas fa-calendar-days"></i> شهري
+                </button>
+                <button type="button" class="rp-billing-btn <?= $billing_cycle==='yearly'?'on':'' ?>" onclick="switchBillingCycle('yearly')">
+                  <i class="fas fa-calendar"></i> سنوي <span class="rp-save-badge">وفّر 20%</span>
+                </button>
+              </div>
 
               <div class="rp-pkg-grid">
                 <?php foreach ($all_pkgs as $po): ?>
@@ -1422,7 +1437,13 @@ if (_nav) _nav.classList.add('scrolled');
               $bk_on = sc($conn,'bank_enabled','1')==='1';
               $pp_cid= sc($conn,'paypal_client_id','');
               $pp_mode=sc($conn,'paypal_mode','sandbox');
-              $reg_amount = $is_custom ? (float)$custom_price : (float)($pkg['price_yearly'] ?? 0);
+              if ($is_custom) {
+                  $reg_amount = (float)$custom_price;
+              } elseif ($billing_cycle === 'monthly' && !empty($pkg['price_monthly'])) {
+                  $reg_amount = (float)$pkg['price_monthly'];
+              } else {
+                  $reg_amount = (float)($pkg['price_yearly'] ?? 0);
+              }
               // Determine default payment method
               $default_pm = $bk_on ? 'bank' : ($pm_on ? 'card' : ($pp_on ? 'paypal' : 'bank'));
               ?>
@@ -1688,6 +1709,7 @@ var pkgData = <?php
     $pd[$p['id']] = [
       'name'    => $p['name'],
       'yearly'  => (int)$p['price_yearly'],
+      'monthly' => (int)$p['price_monthly'],
       'users'   => ((int)$p['max_users']==0||(int)$p['max_users']>=999) ? 'غير محدودين' : $p['max_users'],
       'cases'   => ((int)$p['max_cases']==0||(int)$p['max_cases']>=999) ? 'غير محدودة' : $p['max_cases'],
       'features'=> $feats,
@@ -1697,8 +1719,39 @@ var pkgData = <?php
 ?>;
 
 var currentPkgId   = <?= $pkg_id ?>;
+var _billingCycle  = <?= json_encode($billing_cycle) ?>;
 /* المبلغ الحالي للدفع — يُعرَّف دائماً (خارج أي شرط PHP) حتى لا يفشل زر "التالي — الدفع" */
-var _rp_amount = <?= $is_custom ? (float)$custom_price : (float)($pkg['price_yearly'] ?? 0) ?>;
+var _rp_amount = <?php
+  if ($is_custom) echo (float)$custom_price;
+  elseif ($billing_cycle === 'monthly' && !empty($pkg['price_monthly'])) echo (float)$pkg['price_monthly'];
+  else echo (float)($pkg['price_yearly'] ?? 0);
+?>;
+
+function switchBillingCycle(cycle) {
+  _billingCycle = cycle;
+  var bf = document.getElementById('billingCycleField');
+  if (bf) bf.value = cycle;
+  // تحديث أسعار الباقات في قائمة الاختيار
+  Object.keys(pkgData).forEach(function(id) {
+    var p = pkgData[id];
+    if (!p || p.yearly === 0) return; // باقة مخصصة
+    var el = document.getElementById('pkgPrice' + id);
+    if (!el) return;
+    if (cycle === 'monthly' && p.monthly > 0) {
+      el.innerHTML = p.monthly.toLocaleString('ar-SA') + ' <small>ر.س/شهر</small>';
+    } else {
+      el.innerHTML = p.yearly.toLocaleString('ar-SA') + ' <small>ر.س/سنة</small>';
+    }
+  });
+  // تحديث _rp_amount للباقة الحالية
+  if (!document.getElementById('hidIsCustom') || document.getElementById('hidIsCustom').value !== '1') {
+    var cp = pkgData[currentPkgId];
+    if (cp) {
+      var amt = (cycle === 'monthly' && cp.monthly > 0) ? cp.monthly : cp.yearly;
+      rpSetAmount(amt);
+    }
+  }
+}
 
 function selectPkg(id) {
   currentPkgId = id;
@@ -2065,12 +2118,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
 /* ══ اختيار الميزات للباقة المخصصة ══ */
 <?php if ($show_feat_step): ?>
-var _featLabels  = <?= json_encode($feat_label_map, JSON_UNESCAPED_UNICODE) ?>;
-var _baseYearly  = <?= (float)$fp_base_p ?>;   // السعر الأساسي السنوي (من إعداد الأدمن)
-var _baseUsers   = <?= (int)$fp_base_u ?>;
-var _baseCases   = <?= (int)$fp_base_c ?>;
-var _perUserYearly   = <?= (float)($fp['per_user']['price_yearly']  ?? 0) ?>;
-var _per100CasesY    = <?= (float)($fp['per_100_cases']['price_yearly']  ?? 0) ?>;
+var _featLabels     = <?= json_encode($feat_label_map, JSON_UNESCAPED_UNICODE) ?>;
+var _baseYearly     = <?= (float)$fp_base_p ?>;
+var _baseMonthly    = <?= (float)$fp_base_p_monthly ?>;
+var _baseUsers      = <?= (int)$fp_base_u ?>;
+var _baseCases      = <?= (int)$fp_base_c ?>;
+var _perUserYearly  = <?= (float)($fp['per_user']['price_yearly']  ?? 0) ?>;
+var _perUserMonthly = <?= (float)($fp['per_user']['price_monthly'] ?? 0) ?>;
+var _per100CasesY   = <?= (float)($fp['per_100_cases']['price_yearly']  ?? 0) ?>;
+var _per100CasesM   = <?= (float)($fp['per_100_cases']['price_monthly'] ?? 0) ?>;
 var _selectedFeats = {};
 /* _rp_amount مُعرَّف مسبقاً بالأعلى — هنا إعادة ضبط بقيمة خطوة الدفع الفعلية */
 _rp_amount = <?= isset($reg_amount) ? (float)$reg_amount : 0 ?>;
@@ -2096,43 +2152,50 @@ function adjQty(type, delta) {
 }
 
 function calcTotal() {
-  var totalYearly = _baseYearly;
+  var isMonthly = (_billingCycle === 'monthly');
+  var baseP  = isMonthly && _baseMonthly > 0 ? _baseMonthly : _baseYearly;
+  var perU   = isMonthly && _perUserMonthly > 0 ? _perUserMonthly : _perUserYearly;
+  var per100 = isMonthly && _per100CasesM > 0  ? _per100CasesM  : _per100CasesY;
+  var total  = baseP;
 
-  // أسعار الميزات — السعر السنوي من data-price-yearly على البطاقة
+  // أسعار الميزات
   Object.keys(_selectedFeats).forEach(function(k) {
     var card = document.getElementById('fc_' + k);
     if (!card) return;
-    totalYearly += parseFloat(card.dataset.priceYearly) || 0;
+    var pm = parseFloat(card.dataset.priceMonthly) || 0;
+    var py = parseFloat(card.dataset.priceYearly)  || 0;
+    total += (isMonthly && pm > 0) ? pm : py;
   });
 
   // مستخدمون إضافيون
   var users = parseInt(document.getElementById('qtyUsers').value) || _baseUsers;
   var extraUsers = Math.max(0, users - _baseUsers);
-  if (extraUsers > 0) totalYearly += extraUsers * _perUserYearly;
+  if (extraUsers > 0) total += extraUsers * perU;
 
   // قضايا إضافية
   var cases = parseInt(document.getElementById('qtyCases').value) || _baseCases;
   var extraCaseUnits = Math.ceil(Math.max(0, cases - _baseCases) / 100);
-  if (extraCaseUnits > 0) totalYearly += extraCaseUnits * _per100CasesY;
+  if (extraCaseUnits > 0) total += extraCaseUnits * per100;
 
-  totalYearly = Math.round(totalYearly);
+  total = Math.round(total);
+  var perLabel = isMonthly ? ' ريال / شهر (مقدر)' : ' ريال / سنة (مقدر)';
 
   var priceEl = document.getElementById('totalPriceVal');
-  if (priceEl) priceEl.textContent = totalYearly.toLocaleString('ar-SA');
+  if (priceEl) priceEl.textContent = total.toLocaleString('ar-SA');
 
-  window._customPriceYearly = totalYearly;
+  window._customPriceYearly = total;
 
-  // تحديث الشريط الجانبي مباشرةً (بدون شرط > 0)
+  // تحديث الشريط الجانبي
   var scEl = document.getElementById('sumCustomAmount');
-  if (scEl) scEl.textContent = totalYearly.toLocaleString('ar-SA');
+  if (scEl) scEl.textContent = total.toLocaleString('ar-SA');
 
   var caEl = document.getElementById('customPayAmount');
-  if (caEl) caEl.textContent = totalYearly.toLocaleString('ar-SA') + ' ريال / سنة (مقدر)';
+  if (caEl) caEl.textContent = total.toLocaleString('ar-SA') + perLabel;
 
   var hcp = document.getElementById('hidCustomPrice');
-  if (hcp) hcp.value = totalYearly;
+  if (hcp) hcp.value = total;
 
-  if (totalYearly > 0) rpSetAmount(totalYearly);
+  if (total > 0) rpSetAmount(total);
 
   // Feature tags display
   var disp = document.getElementById('selectedFeatsDisplay');

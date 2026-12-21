@@ -69,23 +69,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         echo json_encode(['ok'=>true,'active'=>$newval]); exit;
     }
 
-    /* حفظ التسعير الكامل — سعر سنوي مباشر لكل ميزة، بلا احتساب من شهري */
+    /* حفظ التسعير الكامل — شهري وسنوي */
     foreach ($_POST['py'] ?? [] as $key => $py) {
         $k  = $conn->real_escape_string($key);
         $py = max(0, (float)$py);
-        $conn->query("UPDATE feature_prices SET price_yearly=$py WHERE feature_key='$k'");
+        $pm = max(0, (float)($_POST['pm'][$key] ?? 0));
+        $conn->query("UPDATE feature_prices SET price_yearly=$py, price_monthly=$pm WHERE feature_key='$k'");
     }
 
-    /* القيم الأساسية — السعر الأساسي سنوي مباشرةً */
-    $base_users = max(1, (int)($_POST['base_users_val'] ?? 3));
-    $base_cases = max(1, (int)($_POST['base_cases_val'] ?? 50));
-    $base_price = max(0, (float)($_POST['base_price'] ?? 0));
+    /* القيم الأساسية */
+    $base_users        = max(1, (int)($_POST['base_users_val'] ?? 3));
+    $base_cases        = max(1, (int)($_POST['base_cases_val'] ?? 50));
+    $base_price        = max(0, (float)($_POST['base_price'] ?? 0));
+    $base_price_monthly = max(0, (float)($_POST['base_price_monthly'] ?? 0));
     $conn->query("INSERT INTO site_content (setting_key,setting_value) VALUES ('custom_base_users','$base_users')
         ON DUPLICATE KEY UPDATE setting_value='$base_users'");
     $conn->query("INSERT INTO site_content (setting_key,setting_value) VALUES ('custom_base_cases','$base_cases')
         ON DUPLICATE KEY UPDATE setting_value='$base_cases'");
     $conn->query("INSERT INTO site_content (setting_key,setting_value) VALUES ('custom_base_price','$base_price')
         ON DUPLICATE KEY UPDATE setting_value='$base_price'");
+    $conn->query("INSERT INTO site_content (setting_key,setting_value) VALUES ('custom_base_price_monthly','$base_price_monthly')
+        ON DUPLICATE KEY UPDATE setting_value='$base_price_monthly'");
 
     header("Location: feature_pricing.php?msg=saved"); exit;
 }
@@ -96,10 +100,11 @@ $prices_res = $conn->query("SELECT * FROM feature_prices ORDER BY sort_order");
 $prices = [];
 while ($r = $prices_res->fetch_assoc()) $prices[$r['feature_key']] = $r;
 
-$base_users_val = (int)(sc($conn,'custom_base_users','3'));
-$base_cases_val = (int)(sc($conn,'custom_base_cases','50'));
-$base_price     = (float)(sc($conn,'custom_base_price','0'));
-$base_disc      = (float)(sc($conn,'custom_base_disc','0'));
+$base_users_val       = (int)(sc($conn,'custom_base_users','3'));
+$base_cases_val       = (int)(sc($conn,'custom_base_cases','50'));
+$base_price           = (float)(sc($conn,'custom_base_price','0'));
+$base_price_monthly   = (float)(sc($conn,'custom_base_price_monthly','0'));
+$base_disc            = (float)(sc($conn,'custom_base_disc','0'));
 
 $feature_keys  = ['has_finance','has_invoices','has_contracts','has_poa','has_correspondence','has_library','has_archive','has_ai','has_reports','has_api','has_precedents','has_digital_services'];
 $capacity_keys = ['per_user','per_100_cases','per_512mb'];
@@ -111,7 +116,7 @@ include '../includes/admin_header.php';
 /* ── Feature Pricing Page ── */
 .fp-feat-row {
   display: grid;
-  grid-template-columns: 1fr 170px 90px;
+  grid-template-columns: 1fr 140px 140px 90px;
   align-items: center;
   gap: 10px;
   padding: 12px 18px;
@@ -151,7 +156,7 @@ include '../includes/admin_header.php';
 
 .fp-sect-hdr {
   display: grid;
-  grid-template-columns: 1fr 170px 90px;
+  grid-template-columns: 1fr 140px 140px 90px;
   gap: 10px;
   padding: 8px 18px;
   background: #f8fafc;
@@ -226,8 +231,30 @@ include '../includes/admin_header.php';
         <!-- ── صف التسعير ── -->
         <div class="row g-3 align-items-stretch mb-3">
 
+          <!-- السعر الأساسي الشهري -->
+          <div class="col-sm-3">
+            <div style="border:1.5px solid #fde68a;border-radius:12px;background:#fffbeb;padding:14px 16px;height:100%">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+                <span style="width:32px;height:32px;border-radius:9px;background:#fef3c7;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+                  <i class="fas fa-calendar-days" style="color:#d97706;font-size:14px"></i>
+                </span>
+                <div>
+                  <div style="font-size:12px;font-weight:700;color:#78350f">السعر الأساسي الشهري</div>
+                  <div style="font-size:11px;color:#94a3b8">قبل إضافة الميزات</div>
+                </div>
+              </div>
+              <div class="input-group">
+                <input type="number" name="base_price_monthly" id="base_price_monthly_inp"
+                       class="form-control form-control-lg"
+                       value="<?= $base_price_monthly ?>" min="0" step="0.01"
+                       style="font-size:18px;font-weight:800;color:#1e293b;text-align:center">
+                <span class="input-group-text fw-bold" style="background:#fef3c7;color:#d97706;border-color:#fde68a">ر.س / شهر</span>
+              </div>
+            </div>
+          </div>
+
           <!-- السعر الأساسي السنوي -->
-          <div class="col-sm-6">
+          <div class="col-sm-3">
             <div style="border:1.5px solid #dbeafe;border-radius:12px;background:#fff;padding:14px 16px;height:100%">
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
                 <span style="width:32px;height:32px;border-radius:9px;background:#eff6ff;display:flex;align-items:center;justify-content:center;flex-shrink:0">
@@ -243,17 +270,14 @@ include '../includes/admin_header.php';
                        class="form-control form-control-lg"
                        value="<?= $base_price ?>" min="0" step="0.01"
                        oninput="updatePreview()"
-                       style="font-size:20px;font-weight:800;color:#1e293b;text-align:center">
+                       style="font-size:18px;font-weight:800;color:#1e293b;text-align:center">
                 <span class="input-group-text fw-bold" style="background:#eff6ff;color:#2563eb;border-color:#dbeafe">ر.س / سنة</span>
-              </div>
-              <div style="font-size:10.5px;color:#f59e0b;margin-top:8px">
-                <i class="fas fa-triangle-exclamation me-1"></i>هذه القيمة أصبحت سعراً سنوياً مباشراً (كانت شهرية سابقاً) — تأكّد أنها محدَّثة.
               </div>
             </div>
           </div>
 
           <!-- الحدود -->
-          <div class="col-sm-3">
+          <div class="col-sm-2">
             <div style="border:1.5px solid #ede9fe;border-radius:12px;background:#fff;padding:14px 16px;height:100%">
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
                 <span style="width:30px;height:30px;border-radius:8px;background:#ede9fe;display:flex;align-items:center;justify-content:center;flex-shrink:0">
@@ -269,7 +293,7 @@ include '../includes/admin_header.php';
               <div style="font-size:10px;color:#94a3b8;margin-top:6px">مشمولون بالسعر الأساسي</div>
             </div>
           </div>
-          <div class="col-sm-3">
+          <div class="col-sm-2">
             <div style="border:1.5px solid #fef3c7;border-radius:12px;background:#fff;padding:14px 16px;height:100%">
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
                 <span style="width:30px;height:30px;border-radius:8px;background:#fef3c7;display:flex;align-items:center;justify-content:center;flex-shrink:0">
@@ -301,12 +325,14 @@ include '../includes/admin_header.php';
       <div style="overflow:hidden">
         <div class="fp-sect-hdr">
           <span>الميزة</span>
+          <span>السعر الشهري (ر.س)</span>
           <span>السعر السنوي (ر.س)</span>
           <span>التفعيل</span>
         </div>
         <?php foreach ($feature_keys as $key):
-          $p      = $prices[$key] ?? ['feature_label'=>$key,'feature_icon'=>'star','price_yearly'=>0,'is_active'=>1];
+          $p      = $prices[$key] ?? ['feature_label'=>$key,'feature_icon'=>'star','price_monthly'=>0,'price_yearly'=>0,'is_active'=>1];
           $active = (int)($p['is_active'] ?? 1);
+          $pm     = (float)$p['price_monthly'];
           $py     = (float)$p['price_yearly'];
           $icbg   = $active ? '#eff6ff' : '#f1f5f9';
           $iccl   = $active ? '#2563eb' : '#94a3b8';
@@ -317,6 +343,14 @@ include '../includes/admin_header.php';
               <i class="fas fa-<?= e($p['feature_icon']) ?>" style="color:<?= $iccl ?>"></i>
             </div>
             <span class="fw-semibold" style="font-size:13px;color:#1e293b"><?= e($p['feature_label']) ?></span>
+          </div>
+          <div>
+            <div class="input-group input-group-sm">
+              <input type="number" name="pm[<?= $key ?>]"
+                     class="form-control pm-input" data-key="<?= $key ?>"
+                     value="<?= $pm ?>" min="0" step="0.01">
+              <span class="input-group-text" style="font-size:10px;background:#fef9ec;color:#d97706;border-color:#fde68a">ر.س/شهر</span>
+            </div>
           </div>
           <div>
             <div class="input-group input-group-sm">
@@ -347,12 +381,14 @@ include '../includes/admin_header.php';
       <div style="overflow:hidden">
         <div class="fp-sect-hdr">
           <span>العنصر</span>
+          <span>السعر الشهري (ر.س)</span>
           <span>السعر السنوي (ر.س)</span>
           <span>التفعيل</span>
         </div>
         <?php foreach ($capacity_keys as $key):
-          $p      = $prices[$key] ?? ['feature_label'=>$key,'feature_icon'=>'plus','price_yearly'=>0,'is_active'=>1];
+          $p      = $prices[$key] ?? ['feature_label'=>$key,'feature_icon'=>'plus','price_monthly'=>0,'price_yearly'=>0,'is_active'=>1];
           $active = (int)($p['is_active'] ?? 1);
+          $pm     = (float)$p['price_monthly'];
           $py     = (float)$p['price_yearly'];
           $icbg   = $active ? '#fefce8' : '#f1f5f9';
           $iccl   = $active ? '#d97706' : '#94a3b8';
@@ -363,6 +399,14 @@ include '../includes/admin_header.php';
               <i class="fas fa-<?= e($p['feature_icon']) ?>" style="color:<?= $iccl ?>"></i>
             </div>
             <span class="fw-semibold" style="font-size:13px;color:#1e293b"><?= e($p['feature_label']) ?></span>
+          </div>
+          <div>
+            <div class="input-group input-group-sm">
+              <input type="number" name="pm[<?= $key ?>]"
+                     class="form-control pm-input" data-key="<?= $key ?>"
+                     value="<?= $pm ?>" min="0" step="0.01">
+              <span class="input-group-text" style="font-size:10px;background:#fef9ec;color:#d97706;border-color:#fde68a">ر.س/شهر</span>
+            </div>
           </div>
           <div>
             <div class="input-group input-group-sm">
