@@ -74,6 +74,12 @@ function pricing_ui_styles() {
 .pk-cta.line:hover{border-color:var(--gold3);color:var(--gold4);background:var(--b2)}
 .pk-cta-note{text-align:center;font-size:12px;color:var(--t3);margin:10px 0 0}
 
+/* ═══ toggle شهري/سنوي ═══ */
+.pk-billing-toggle{display:flex;align-items:center;justify-content:center;gap:0;margin:0 auto 32px;background:rgba(255,255,255,.05);border:1px solid var(--b1);border-radius:50px;padding:4px;width:fit-content}
+.pk-billing-toggle button{padding:9px 24px;border:none;background:transparent;border-radius:50px;font-family:'Tajawal',sans-serif;font-size:14px;font-weight:700;color:var(--t2);cursor:pointer;transition:all .2s;white-space:nowrap}
+.pk-billing-toggle button.active{background:linear-gradient(135deg,var(--gold),var(--gold4));color:var(--g);box-shadow:var(--sh-gold)}
+.pk-billing-toggle .pk-save-badge{font-size:11px;font-weight:700;background:rgba(34,197,94,.18);color:#4ade80;padding:2px 8px;border-radius:50px;margin-right:4px}
+
 /* ═══ جدول المقارنة ═══ */
 .pk-cmp-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
 .pk-cmp-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -124,23 +130,32 @@ function pricing_ui_styles() {
 
 /** بطاقات الباقات */
 function pricing_ui_cards(array $cat, array $opts = []) {
-    $icons  = ['seedling', 'star', 'building', 'crown'];
-    $bgs    = ['#334155', 'linear-gradient(135deg,#b8860b,#e8c040)', '#0f2040', '#4c1d95'];
-    $iclr   = ['#fff', '#080c14', '#fff', '#fff'];
-    $coreN  = count($cat['core']);
-    $modN   = (int)$cat['module_total'];
+    $icons   = ['seedling', 'star', 'building', 'crown'];
+    $bgs     = ['#334155', 'linear-gradient(135deg,#b8860b,#e8c040)', '#0f2040', '#4c1d95'];
+    $iclr    = ['#fff', '#080c14', '#fff', '#fff'];
+    $coreN   = count($cat['core']);
+    $modN    = (int)$cat['module_total'];
     $maxFeat = (int)($opts['max_feats'] ?? 6);
     $cmpHref = $opts['compare_href'] ?? '#compare';
+    $tgId    = 'pk-billing-' . substr(md5(uniqid()), 0, 6);
     ?>
-<div class="pk-grid">
+<div class="pk-billing-toggle" id="<?= $tgId ?>">
+  <button type="button" class="active" data-cycle="monthly">شهري</button>
+  <button type="button" data-cycle="yearly">سنوي <span class="pk-save-badge">وفّر 20%</span></button>
+</div>
+<div class="pk-grid" id="<?= $tgId ?>-grid">
 <?php foreach ($cat['packages'] as $i => $p):
     $custom   = $p['price'] <= 0;
     $coreOn   = count($p['core_on']);
     $modOn    = count($p['mod_on']);
     $shown    = array_slice($p['core_on'], 0, $maxFeat);
     $restCore = $coreOn - count($shown);
+    $pm       = (float)($p['price_monthly'] ?? 0);
+    $py       = (float)$p['price'];
+    $hasMo    = $pm > 0;
     ?>
-  <article class="pk-card <?= $p['featured'] ? 'feat' : '' ?>">
+  <article class="pk-card <?= $p['featured'] ? 'feat' : '' ?>"
+           data-pm="<?= $pm ?>" data-py="<?= $py ?>">
     <?php if ($p['featured']): ?><span class="pk-ribbon">⭐ الأكثر اختياراً</span><?php endif; ?>
     <div class="pk-head">
       <div class="pk-ico" style="background:<?= $bgs[$i % 4] ?>"><i class="fas fa-<?= $icons[$i % 4] ?>" style="color:<?= $iclr[$i % 4] ?>"></i></div>
@@ -154,12 +169,12 @@ function pricing_ui_cards(array $cat, array $opts = []) {
     <div class="pk-price"><span class="pk-custom">بالتفاهم</span></div>
     <div class="pk-note">سعر مخصص حسب احتياج مكتبك</div>
     <?php else: ?>
-    <div class="pk-price">
-      <span class="pk-amount"><?= number_format($p['price']) ?></span>
+    <div class="pk-price" id="<?= $tgId ?>-price-<?= $p['id'] ?>">
+      <span class="pk-amount"><?= number_format($hasMo ? $pm : $py) ?></span>
       <span class="pk-cur">ر.س</span>
-      <span class="pk-per">/ سنة</span>
+      <span class="pk-per">/ <?= $hasMo ? 'شهر' : 'سنة' ?></span>
     </div>
-    <div class="pk-note">تجربة مجانية 14 يوماً · بدون بطاقة ائتمان</div>
+    <div class="pk-note" id="<?= $tgId ?>-note-<?= $p['id'] ?>">تجربة مجانية 14 يوماً · بدون بطاقة ائتمان</div>
     <?php endif; ?>
 
     <div class="pk-limits">
@@ -196,13 +211,63 @@ function pricing_ui_cards(array $cat, array $opts = []) {
     </ul>
 
     <?php if ($custom): ?>
-    <a href="register.php?package=<?= $p['id'] ?>" class="pk-cta line"><i class="fas fa-headset me-1"></i>اطلب عرض سعر</a>
+    <a href="register.php?package=<?= $p['id'] ?>" class="pk-cta line pk-cta-link" data-id="<?= $p['id'] ?>"><i class="fas fa-headset me-1"></i>اطلب عرض سعر</a>
     <?php else: ?>
-    <a href="register.php?package=<?= $p['id'] ?>&billing=yearly" class="pk-cta <?= $p['featured'] ? 'gold' : 'line' ?>">ابدأ التجربة المجانية</a>
+    <a href="register.php?package=<?= $p['id'] ?>&billing=monthly" class="pk-cta <?= $p['featured'] ? 'gold' : 'line' ?> pk-cta-link" data-id="<?= $p['id'] ?>">ابدأ التجربة المجانية</a>
     <?php endif; ?>
   </article>
 <?php endforeach; ?>
 </div>
+<script>
+(function(){
+  var tg = document.getElementById(<?= json_encode($tgId) ?>);
+  if (!tg) return;
+  var grid = document.getElementById(<?= json_encode($tgId . '-grid') ?>);
+  var pkgs = <?= json_encode(array_map(fn($p) => [
+      'id' => $p['id'],
+      'pm' => (float)($p['price_monthly'] ?? 0),
+      'py' => (float)$p['price'],
+  ], $cat['packages'])) ?>;
+  var cycle = 'monthly';
+
+  function fmt(n){ return new Intl.NumberFormat('ar-SA').format(Math.round(n)); }
+
+  function update(){
+    pkgs.forEach(function(p){
+      var priceEl = document.getElementById(<?= json_encode($tgId) ?> + '-price-' + p.id);
+      var noteEl  = document.getElementById(<?= json_encode($tgId) ?> + '-note-'  + p.id);
+      if (!priceEl) return;
+      var amount, per;
+      if (cycle === 'monthly') {
+        amount = p.pm > 0 ? p.pm : p.py;
+        per    = p.pm > 0 ? '/ شهر' : '/ سنة';
+      } else {
+        amount = p.py;
+        per    = '/ سنة';
+      }
+      priceEl.querySelector('.pk-amount').textContent = fmt(amount);
+      priceEl.querySelector('.pk-per').textContent    = per;
+    });
+    // روابط CTA
+    grid.querySelectorAll('a.pk-cta-link[data-id]').forEach(function(a){
+      var id = a.dataset.id;
+      if (a.href.indexOf('billing=') > -1 || a.href.indexOf('package=') > -1) {
+        a.href = 'register.php?package=' + id + '&billing=' + cycle;
+      }
+    });
+  }
+
+  tg.querySelectorAll('button').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      tg.querySelectorAll('button').forEach(function(b){ b.classList.remove('active'); });
+      btn.classList.add('active');
+      cycle = btn.dataset.cycle;
+      update();
+    });
+  });
+  update();
+})();
+</script>
 <?php
 }
 
