@@ -17,12 +17,19 @@ function requireOffice() {
         $oid = (int)$_SESSION['office_id'];
         $r = $conn->query("SELECT status, subscription_end FROM offices WHERE id=$oid LIMIT 1");
         if ($r && $row = $r->fetch_assoc()) {
-            if ($row['status'] === 'trial' && !empty($row['subscription_end'])
+            if (in_array($row['status'], ['trial', 'expired'])
+                && !empty($row['subscription_end'])
                 && strtotime($row['subscription_end']) < strtotime('today')) {
-                $conn->query("UPDATE offices SET status='suspended' WHERE id=$oid");
-                $conn->query("UPDATE users SET is_active=0 WHERE office_id=$oid");
+                if ($row['status'] === 'trial') {
+                    $conn->query("UPDATE offices SET status='expired' WHERE id=$oid");
+                }
+                $_SESSION['renewal_required'] = true;
+                header("Location: ../office/renew.php"); exit;
+            }
+            // block suspended
+            if ($row['status'] === 'suspended') {
                 session_destroy();
-                header("Location: ../index.php?trial_expired=1"); exit;
+                header("Location: ../index.php?suspended=1"); exit;
             }
         }
         _mkOneTimeCaseScopeBackfill($conn, $oid);

@@ -117,31 +117,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($chk->get_result()->num_rows > 0) {
             $error = 'اسم المستخدم مستخدم بالفعل، يرجى اختيار اسم آخر';
         } else {
-            // Validate payment
-            if ($payment_method === 'bank') {
-                // Process receipt upload
-                if (!empty($_FILES['bank_receipt']['tmp_name'])) {
-                    $receipt_dir = dirname(dirname(__FILE__)).'/uploads/receipts/';
-                    if (!is_dir($receipt_dir)) mkdir($receipt_dir, 0755, true);
-                    $ext = strtolower(pathinfo($_FILES['bank_receipt']['name'], PATHINFO_EXTENSION));
-                    if (!in_array($ext, ['jpg','jpeg','png','gif','pdf'])) {
-                        $error = 'نوع الملف غير مسموح به. يُسمح بـ: JPG, PNG, PDF';
-                    } elseif ($_FILES['bank_receipt']['size'] > 5 * 1024 * 1024) {
-                        $error = 'حجم الملف يتجاوز 5 ميجابايت';
-                    } else {
-                        $receipt_name = 'receipt_'.time().'_'.bin2hex(random_bytes(4)).'.'.$ext;
-                        if (move_uploaded_file($_FILES['bank_receipt']['tmp_name'], $receipt_dir.$receipt_name)) {
-                            $payment_ref = 'uploads/receipts/'.$receipt_name;
-                        } else {
-                            $error = 'فشل رفع الإيصال، يرجى المحاولة مرة أخرى';
-                        }
-                    }
-                } elseif (empty($payment_ref)) {
-                    $error = 'يرجى رفع إيصال التحويل البنكي';
-                }
-            } elseif (empty($payment_ref)) {
-                $error = 'مرجع الدفع مطلوب للدفع الإلكتروني';
-            }
+            $payment_method = 'pending';
+            $payment_ref    = '';
+            $pr = ''; $pm = 'pending';
             if (!$error) {
                 $on=$conn->real_escape_string($office_name);
                 $li=$conn->real_escape_string($license);
@@ -1008,18 +986,10 @@ if (_nav) _nav.classList.add('scrolled');
           <div class="rp-step-label">التسجيل</div>
         </div>
 
-        <!-- Step 4: الدفع -->
+        <!-- Step 4: التأكيد -->
         <?php $payNum = $infoNum + 1; ?>
-        <div class="rp-step <?= $success ? 'done' : '' ?>" id="stepBarPay">
-          <div class="rp-step-circle" id="stepBarPayCircle">
-            <?= $success ? '<i class="fas fa-check" style="font-size:11px"></i>' : $payNum ?>
-          </div>
-          <div class="rp-step-label">الدفع</div>
-        </div>
-
-        <!-- Step 5: التأكيد -->
         <div class="rp-step <?= $success ? 'active' : '' ?>" id="stepBarConfirm">
-          <div class="rp-step-circle"><?= $success ? '<i class="fas fa-check" style="font-size:11px"></i>' : ($payNum+1) ?></div>
+          <div class="rp-step-circle"><?= $success ? '<i class="fas fa-check" style="font-size:11px"></i>' : $payNum ?></div>
           <div class="rp-step-label">التأكيد</div>
         </div>
 
@@ -1209,7 +1179,7 @@ if (_nav) _nav.classList.add('scrolled');
       <div class="rp-success">
         <div class="si"><i class="fas fa-check"></i></div>
         <h2>تم استلام طلبك بنجاح!</h2>
-        <p>شكراً لاختيارك منصة مِحكام. تم إنشاء حسابك وهو في انتظار مراجعة وتأكيد الدفع من فريقنا. سيتم تفعيل حسابك وإشعارك خلال <strong>24–48 ساعة</strong>.</p>
+        <p>تم إنشاء حسابك بنجاح. تجربتك المجانية بدأت الآن — سجّل دخولك وابدأ العمل فوراً.</p>
         <div class="rp-success-info">
           <div class="rp-success-row">
             <span style="color:#9ca3af">الباقة</span>
@@ -1399,236 +1369,39 @@ if (_nav) _nav.classList.add('scrolled');
                 <span id="officeInlineErrorMsg"></span>
               </div>
 
-              <!-- زر التالي للدفع -->
-              <div style="margin-top:28px;padding-top:20px;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center">
-                <button type="button" onclick="goBackToFeats()"
-                        style="padding:10px 20px;border:1.5px solid #e2e8f0;background:#fff;border-radius:10px;font-size:13px;font-weight:600;color:#64748b;cursor:pointer;display:flex;align-items:center;gap:8px">
-                  <i class="fas fa-arrow-right"></i> السابق
-                </button>
-                <button type="button" id="btnNextToPay" onclick="goToPayStep()"
-                        style="padding:12px 32px;background:linear-gradient(135deg,#0c1b36,#1a3a6e);color:#fff;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:10px">
-                  التالي — الدفع <i class="fas fa-arrow-left"></i>
-                </button>
+              <!-- زر الإرسال المباشر -->
+              <div style="margin-top:28px;padding-top:20px;border-top:1px solid #f1f5f9">
+
+                <div class="d-flex align-items-start gap-3 mb-4">
+                  <input type="checkbox" id="agreeChk" name="agree" required
+                         style="width:16px;height:16px;margin-top:2px;flex-shrink:0;cursor:pointer">
+                  <label for="agreeChk" style="font-size:13px;color:#6b7280;cursor:pointer;line-height:1.7">
+                    أوافق على
+                    <a href="terms.php" target="_blank" style="color:#1a3a6e;font-weight:700">شروط الاستخدام</a>
+                    و
+                    <a href="privacy.php" target="_blank" style="color:#1a3a6e;font-weight:700">سياسة الخصوصية</a>
+                  </label>
+                </div>
+
+                <div id="regInlineError" style="display:none;background:#fef2f2;border:1px solid #fca5a5;border-radius:10px;padding:12px 16px;margin-bottom:14px;font-size:13px;color:#991b1b;align-items:center;gap:8px">
+                  <i class="fas fa-exclamation-circle flex-shrink-0"></i>
+                  <span id="regInlineErrorMsg"></span>
+                </div>
+
+                <div style="display:flex;gap:12px;align-items:center">
+                  <button type="button" onclick="goBackToFeats()"
+                          id="btnBackFromOffice"
+                          style="padding:10px 20px;border:1.5px solid #e2e8f0;background:#fff;border-radius:10px;font-size:13px;font-weight:600;color:#64748b;cursor:pointer;display:flex;align-items:center;gap:8px">
+                    <i class="fas fa-arrow-right"></i> السابق
+                  </button>
+                  <button type="submit" class="rp-btn-submit" id="regSubmitBtn" style="flex:1">
+                    <i class="fas fa-paper-plane"></i>
+                    <span id="regBtnTxt">ابدأ تجربتك المجانية</span>
+                  </button>
+                </div>
               </div>
 
             </div><!-- /officeSubStep -->
-
-            <!-- ══ الخطوة الفرعية: الدفع ══ -->
-            <div id="paymentSubStep" style="display:none">
-
-              <!-- رأس خطوة الدفع -->
-              <div style="padding:18px 20px;background:#f8fafc;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;gap:12px">
-                <div style="width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,#0c1b36,#1a3a6e);display:flex;align-items:center;justify-content:center;flex-shrink:0">
-                  <i class="fas fa-credit-card" style="color:#c9a227;font-size:17px"></i>
-                </div>
-                <div>
-                  <div style="font-size:15px;font-weight:800;color:#0c1b36">إتمام الدفع</div>
-                  <div style="font-size:12px;color:#64748b">اختر طريقة الدفع المناسبة لإتمام تسجيلك</div>
-                </div>
-              </div>
-              <div style="padding:20px 24px">
-
-              <!-- ④ الدفع -->
-              <div class="rp-section" style="margin-top:0">طريقة الدفع</div>
-
-              <?php
-              $pp_on = sc($conn,'paypal_enabled','0')==='1' && sc($conn,'paypal_client_id','')!=='';
-              $pm_on = sc($conn,'paymob_enabled','0')==='1' && sc($conn,'paymob_api_key','')!=='';
-              $bk_on = sc($conn,'bank_enabled','1')==='1';
-              $pp_cid= sc($conn,'paypal_client_id','');
-              $pp_mode=sc($conn,'paypal_mode','sandbox');
-              if ($is_custom) {
-                  $reg_amount = (float)$custom_price;
-              } elseif ($billing_cycle === 'monthly' && !empty($pkg['price_monthly'])) {
-                  $reg_amount = (float)$pkg['price_monthly'];
-              } else {
-                  $reg_amount = (float)($pkg['price_yearly'] ?? 0);
-              }
-              // Determine default payment method
-              $default_pm = $bk_on ? 'bank' : ($pm_on ? 'card' : ($pp_on ? 'paypal' : 'bank'));
-              ?>
-
-              <!-- اختيار طريقة الدفع -->
-              <div class="d-flex gap-2 flex-wrap mb-3" id="rp-pay-method-btns">
-                <?php if ($bk_on): ?>
-                <button type="button" class="rp-pm-btn<?= $default_pm==='bank'?' active':'' ?>" id="rpPmBank" onclick="rpSelectPay('bank')">
-                  <i class="fas fa-university me-1"></i>تحويل بنكي
-                </button>
-                <?php endif; ?>
-                <?php if ($pm_on): ?>
-                <button type="button" class="rp-pm-btn<?= $default_pm==='card'?' active':'' ?>" id="rpPmCard" onclick="rpSelectPay('card')">
-                  <i class="fas fa-credit-card me-1"></i>بطاقة ائتمانية
-                </button>
-                <button type="button" class="rp-pm-btn" id="rpPmApple" onclick="rpSelectPay('applepay')">
-                  <i class="fab fa-apple me-1"></i>Apple Pay
-                </button>
-                <?php endif; ?>
-                <?php if ($pp_on): ?>
-                <button type="button" class="rp-pm-btn<?= $default_pm==='paypal'?' active':'' ?>" id="rpPmPaypal" onclick="rpSelectPay('paypal')">
-                  <i class="fab fa-paypal me-1"></i>PayPal
-                </button>
-                <?php endif; ?>
-              </div>
-              <input type="hidden" name="payment_method" id="rpPayMethodVal" value="<?= $default_pm ?>">
-              <input type="hidden" name="payment_ref"    id="rpPayRefVal"    value="">
-
-              <!-- قسم التحويل البنكي -->
-              <?php if ($bk_on): ?>
-              <div id="rp-section-bank" <?= $default_pm!=='bank'?'style="display:none"':'' ?>>
-              <?php
-                $bk_name = sc($conn,'platform_bank_name','');
-                $bk_iban = sc($conn,'platform_bank_iban','');
-                $bk_acct = sc($conn,'platform_bank_account','');
-                $bk_note = sc($conn,'platform_payment_instructions','');
-              ?>
-              <?php if ($bk_name || $bk_iban): ?>
-              <div class="rp-pay-box mb-3">
-                <h6><i class="fas fa-university"></i>بيانات التحويل البنكي</h6>
-                <?php if ($bk_name): ?>
-                <div class="rp-bank-row">
-                  <span class="rp-bank-lbl">البنك</span>
-                  <span class="rp-bank-val"><?= e($bk_name) ?></span>
-                </div>
-                <?php endif; ?>
-                <?php if ($bk_iban): ?>
-                <div class="rp-bank-row">
-                  <span class="rp-bank-lbl">IBAN</span>
-                  <span class="rp-bank-val" style="font-size:12px;letter-spacing:.5px"><?= e($bk_iban) ?></span>
-                </div>
-                <?php endif; ?>
-                <?php if ($bk_acct): ?>
-                <div class="rp-bank-row">
-                  <span class="rp-bank-lbl">رقم الحساب</span>
-                  <span class="rp-bank-val font-monospace"><?= e($bk_acct) ?></span>
-                </div>
-                <?php endif; ?>
-                <?php if (!$is_custom): ?>
-                <div class="rp-bank-row">
-                  <span class="rp-bank-lbl">المبلغ المطلوب</span>
-                  <span class="rp-bank-val" style="color:#c9a227" id="payAmount">
-                    <?= number_format($pkg['price_yearly']).' ريال / سنة' ?>
-                  </span>
-                </div>
-                <?php else: ?>
-                <div class="rp-bank-row">
-                  <span class="rp-bank-lbl">المبلغ المقدر</span>
-                  <span class="rp-bank-val" style="color:#7c3aed" id="customPayAmount">
-                    <?= $custom_price > 0 ? number_format($custom_price, 0).' ريال / سنة' : 'يُحدد من قِبل الفريق' ?>
-                  </span>
-                </div>
-                <?php endif; ?>
-                <?php if ($bk_note): ?>
-                <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(253,230,138,.6);font-size:12px;color:#92400e">
-                  <i class="fas fa-info-circle me-1 text-warning"></i><?= nl2br(e($bk_note)) ?>
-                </div>
-                <?php endif; ?>
-              </div>
-              <?php endif; ?>
-              <div class="mb-3">
-                <label class="rp-label">إيصال التحويل <span class="rp-req">*</span></label>
-                <div style="border:2px dashed #cbd5e1;border-radius:10px;padding:16px;text-align:center;background:#f8fafc;cursor:pointer;transition:border-color .2s"
-                     id="receiptDropZone" onclick="document.getElementById('receiptFile').click()">
-                  <i class="fas fa-upload" style="font-size:22px;color:#94a3b8;display:block;margin-bottom:6px"></i>
-                  <div style="font-size:13px;color:#64748b" id="receiptFileName">اضغط لرفع صورة إيصال التحويل</div>
-                  <div style="font-size:11px;color:#94a3b8;margin-top:4px">PNG، JPG، PDF — بحد أقصى 5 ميجابايت</div>
-                </div>
-                <input type="file" id="receiptFile" name="bank_receipt" accept="image/*,application/pdf"
-                       style="display:none" onchange="rpReceiptSelected(this)">
-                <div style="font-size:12px;color:#94a3b8;margin-top:6px">
-                  <i class="fas fa-info-circle me-1"></i><?= $is_custom
-                    ? 'سيتواصل معك فريقنا خلال 24 ساعة لتأكيد الباقة والسعر النهائي'
-                    : 'سيتم التحقق من الإيصال وتفعيل حسابك خلال 24–48 ساعة' ?>
-                </div>
-              </div>
-              </div><!-- /rp-section-bank -->
-              <?php endif; // bank_enabled ?>
-
-              <!-- قسم Paymob (بطاقة / Apple Pay) -->
-              <?php if ($pm_on): ?>
-              <div id="rp-section-card" <?= $default_pm==='card'?'':'style="display:none"' ?>>
-                <div class="rp-pay-box" style="background:#f0f9ff;border-color:#bae6fd">
-                  <div class="d-flex align-items-center gap-2 mb-2">
-                    <i class="fas fa-shield-alt text-primary"></i>
-                    <span style="font-size:13px;font-weight:600;color:#0c4a6e">دفع آمن عبر Paymob</span>
-                  </div>
-                  <div style="font-size:12px;color:#0369a1">
-                    المبلغ: <strong id="pmAmountLbl"><?= number_format($reg_amount, 0) ?> ر.س</strong>
-                  </div>
-                </div>
-                <button type="button" id="rpPaymobBtn"
-                        onclick="rpInitPaymob()"
-                        style="width:100%;padding:14px;background:linear-gradient(135deg,#1a1a2e,#16213e);color:#fff;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;margin-bottom:8px">
-                  <i class="fas fa-credit-card me-2"></i><span id="rpPaymobBtnTxt">ادفع الآن</span>
-                </button>
-              </div>
-              <div id="rp-section-applepay" style="display:none">
-                <div class="rp-pay-box" style="background:#f0f9ff;border-color:#bae6fd">
-                  <div style="font-size:13px;font-weight:600;color:#0c4a6e">
-                    <i class="fab fa-apple me-1"></i>Apple Pay عبر Paymob — المبلغ: <strong id="apAmountLbl"><?= number_format($reg_amount, 0) ?> ر.س</strong>
-                  </div>
-                </div>
-                <button type="button" onclick="rpInitPaymob('applepay')"
-                        style="width:100%;padding:14px;background:#000;color:#fff;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer">
-                  <i class="fab fa-apple me-2"></i>Pay with Apple Pay
-                </button>
-              </div>
-              <?php endif; ?>
-
-              <!-- قسم PayPal -->
-              <?php if ($pp_on): ?>
-              <div id="rp-section-paypal" <?= $default_pm==='paypal'?'':'style="display:none"' ?>>
-                <div class="rp-pay-box" style="background:#fef9e7;border-color:#fbbf24">
-                  <div style="font-size:13px;color:#92400e">
-                    <i class="fab fa-paypal me-1 text-primary"></i>الدفع عبر PayPal — المبلغ:
-                    <strong id="ppAmountLbl"><?= number_format($reg_amount, 2) ?> SAR</strong>
-                  </div>
-                </div>
-                <div id="paypal-button-container" style="margin-top:8px"></div>
-              </div>
-              <?php endif; ?>
-
-              <!-- Paymob iframe modal -->
-              <div id="rpPaymobModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);align-items:center;justify-content:center">
-                <div style="background:#fff;border-radius:16px;overflow:hidden;width:min(520px,95vw);max-height:90vh;display:flex;flex-direction:column">
-                  <div style="padding:14px 18px;background:#0c1b36;color:#fff;display:flex;align-items:center;justify-content:space-between">
-                    <span style="font-weight:700"><i class="fas fa-lock me-2"></i>صفحة الدفع الآمن</span>
-                    <button onclick="rpClosePaymob()" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer">×</button>
-                  </div>
-                  <iframe id="rpPaymobFrame" src="" style="flex:1;border:none;min-height:500px"></iframe>
-                </div>
-              </div>
-
-              <hr style="border-color:#f0f0f0;margin:24px 0">
-
-              <div class="d-flex align-items-start gap-3 mb-4">
-                <input type="checkbox" id="agreeChk" name="agree" required
-                       style="width:16px;height:16px;margin-top:2px;flex-shrink:0;cursor:pointer">
-                <label for="agreeChk" style="font-size:13px;color:#6b7280;cursor:pointer;line-height:1.7">
-                  أوافق على
-                  <a href="terms.php" target="_blank" style="color:#1a3a6e;font-weight:700">شروط الاستخدام</a>
-                  و
-                  <a href="privacy.php" target="_blank" style="color:#1a3a6e;font-weight:700">سياسة الخصوصية</a>
-                </label>
-              </div>
-
-              <div id="regInlineError" style="display:none;background:#fef2f2;border:1px solid #fca5a5;border-radius:10px;padding:12px 16px;margin-bottom:14px;font-size:13px;color:#991b1b;align-items:center;gap:8px">
-                <i class="fas fa-exclamation-circle flex-shrink-0"></i>
-                <span id="regInlineErrorMsg"></span>
-              </div>
-
-              <div style="display:flex;gap:12px;align-items:center">
-                <button type="button" onclick="goBackToOffice()"
-                        style="padding:12px 20px;border:1.5px solid #e2e8f0;background:#fff;border-radius:12px;font-size:14px;font-weight:600;color:#64748b;cursor:pointer;display:flex;align-items:center;gap:8px;flex-shrink:0">
-                  <i class="fas fa-arrow-right"></i> السابق
-                </button>
-                <button type="submit" class="rp-btn-submit" id="regSubmitBtn" style="flex:1">
-                  <i class="fas fa-paper-plane"></i>
-                  <span id="regBtnTxt">إرسال طلب التسجيل</span>
-                </button>
-              </div>
-
-              </div><!-- /padding -->
-            </div><!-- /paymentSubStep -->
 
             </form>
           </div>
@@ -1904,125 +1677,7 @@ function checkPwdMatch() {
 /* ══════════════════════════════════════════════
    إدارة الخطوات الفرعية: التسجيل ↔ الدفع
 ══════════════════════════════════════════════ */
-var _onPayStep = false;
 var _hasCustom = <?= ($is_custom || $has_custom_in_list) ? 'true' : 'false' ?>;
-
-function goToPayStep() {
-  /* تحقق من الحقول المطلوبة في خطوة التسجيل */
-  var required = document.querySelectorAll('#officeSubStep [required]');
-  var missing = false;
-  required.forEach(function(f) {
-    f.style.borderColor = '';
-    if (!f.value.trim()) {
-      f.style.borderColor = '#ef4444';
-      if (!missing) { f.focus(); missing = true; }
-    }
-  });
-  if (missing) {
-    showInlineErrorOffice('يرجى تعبئة جميع الحقول المطلوبة قبل المتابعة');
-    return;
-  }
-
-  /* تحقق من كلمة المرور */
-  var p1 = document.getElementById('reg_password');
-  var p2 = document.getElementById('reg_password2');
-  if (p1 && p1.value.length < 8) {
-    showInlineErrorOffice('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
-    p1.focus(); return;
-  }
-  if (p2 && p1 && p1.value !== p2.value) {
-    showInlineErrorOffice('كلمتا المرور غير متطابقتين');
-    p2.focus(); return;
-  }
-
-  _onPayStep = true;
-
-  /* مزامنة مبالغ الدفع مع القيمة الحالية (مع حماية إن لم تُضبط القيمة) */
-  rpSetAmount(
-    (typeof _rp_amount === 'number' && _rp_amount > 0)
-      ? _rp_amount
-      : (pkgData[currentPkgId] ? pkgData[currentPkgId].yearly : 0)
-  );
-
-  /* إخفاء أي خطأ مضمّن */
-  var offErr = document.getElementById('officeInlineError');
-  if (offErr) offErr.style.display = 'none';
-
-  /* إخفاء التسجيل وإظهار الدفع */
-  document.getElementById('officeSubStep').style.display  = 'none';
-  document.getElementById('officeStepHead').style.display = 'none';
-  document.getElementById('paymentSubStep').style.display = '';
-
-  /* تحديث تاب الرأس */
-  var tabInfo = document.getElementById('subTabInfo');
-  var tabPay  = document.getElementById('subTabPay');
-  if (tabInfo) {
-    tabInfo.style.color       = '#94a3b8';
-    tabInfo.style.borderBottom = '2px solid transparent';
-    tabInfo.querySelector('span').style.background = '#e2e8f0';
-    tabInfo.querySelector('span').style.color      = '#94a3b8';
-    tabInfo.querySelector('span').textContent      = '✓';
-  }
-  if (tabPay) {
-    tabPay.style.color        = '#1a3a6e';
-    tabPay.style.borderBottom = '2px solid #1a3a6e';
-    tabPay.style.fontWeight   = '700';
-    var circ = document.getElementById('subTabPayCircle');
-    if (circ) { circ.style.background = '#1a3a6e'; circ.style.color = '#fff'; }
-  }
-
-  /* تحديث شريط الخطوات الرئيسي */
-  var stepInfo = document.getElementById('stepBarInfo');
-  var stepPay  = document.getElementById('stepBarPay');
-  if (stepInfo) {
-    stepInfo.classList.remove('active');
-    stepInfo.classList.add('done');
-    document.getElementById('stepBarInfoCircle').innerHTML = '<i class="fas fa-check" style="font-size:11px"></i>';
-  }
-  if (stepPay) {
-    stepPay.classList.add('active');
-  }
-
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function goBackToOffice() {
-  _onPayStep = false;
-
-  document.getElementById('paymentSubStep').style.display = 'none';
-  document.getElementById('officeSubStep').style.display  = '';
-  document.getElementById('officeStepHead').style.display = '';
-
-  /* إعادة تاب الرأس */
-  var tabInfo = document.getElementById('subTabInfo');
-  var tabPay  = document.getElementById('subTabPay');
-  if (tabInfo) {
-    tabInfo.style.color       = '#1a3a6e';
-    tabInfo.style.borderBottom = '2px solid #1a3a6e';
-    tabInfo.style.fontWeight   = '700';
-    tabInfo.querySelector('span').style.background = '#1a3a6e';
-    tabInfo.querySelector('span').style.color      = '#fff';
-  }
-  if (tabPay) {
-    tabPay.style.color        = '#94a3b8';
-    tabPay.style.borderBottom = '2px solid transparent';
-    tabPay.style.fontWeight   = '600';
-    var circ = document.getElementById('subTabPayCircle');
-    if (circ) { circ.style.background = '#e2e8f0'; circ.style.color = '#94a3b8'; }
-  }
-
-  /* إعادة شريط الخطوات */
-  var stepInfo = document.getElementById('stepBarInfo');
-  var stepPay  = document.getElementById('stepBarPay');
-  if (stepInfo) {
-    stepInfo.classList.remove('done');
-    stepInfo.classList.add('active');
-    document.getElementById('stepBarInfoCircle').innerHTML = _hasCustom ? '3' : '2';
-  }
-  if (stepPay) stepPay.classList.remove('active');
-
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
 
 function goBackToFeats() {
   /* يُستخدم زر السابق في خطوة التسجيل ليعود لخطوة الميزات أو لصفحة الأسعار */
@@ -2333,169 +1988,13 @@ if (pkgData[currentPkgId] && pkgData[currentPkgId].yearly > 0) {
 <?php endif; ?>
 <?php endif; ?>
 
-/* ══ طرق الدفع ══ */
-
 function rpSetAmount(amount) {
+  // Kept for backward-compat with calcTotal calls; no-op since payment step removed
   _rp_amount = amount;
-  var fmt    = Math.round(amount).toLocaleString('ar-SA');
-  var fmtSAR = fmt + ' ر.س';
-
-  // Paymob / Apple Pay / PayPal labels
-  var pmLbl = document.getElementById('pmAmountLbl');
-  var apLbl = document.getElementById('apAmountLbl');
-  var ppLbl = document.getElementById('ppAmountLbl');
-  if (pmLbl) pmLbl.textContent = fmtSAR;
-  if (apLbl) apLbl.textContent = fmtSAR;
-  if (ppLbl) ppLbl.textContent = fmt + ' SAR';
-
-  // Bank transfer — regular package row
-  var paEl = document.getElementById('payAmount');
-  if (paEl && amount > 0) {
-    paEl.textContent = fmt + ' ريال / سنة';
-  }
-
-  // Bank transfer — custom package estimated amount
-  var caEl = document.getElementById('customPayAmount');
-  if (caEl && amount > 0) {
-    caEl.textContent = fmt + ' ريال / سنة (مقدر)';
-  }
-
-  // Sidebar summary — custom package price
+  // Update sidebar custom amount display
   var scEl = document.getElementById('sumCustomAmount');
-  if (scEl && amount > 0) {
-    scEl.textContent = Math.round(amount).toLocaleString('ar-SA');
-  }
+  if (scEl && amount > 0) scEl.textContent = Math.round(amount).toLocaleString('ar-SA');
 }
-
-function rpSelectPay(method) {
-  document.getElementById('rpPayMethodVal').value = method;
-  // Show relevant section
-  ['bank','card','paypal'].forEach(function(s) {
-    var sec = document.getElementById('rp-section-' + s);
-    if (sec) sec.style.display = 'none';
-  });
-  var show = (method === 'applepay') ? 'card' : method;
-  var active = document.getElementById('rp-section-' + show);
-  if (active) active.style.display = '';
-  // Toggle button states
-  ['bank','card','applepay','paypal'].forEach(function(m) {
-    var btn = document.getElementById('rpPm' + m.charAt(0).toUpperCase() + m.slice(1));
-    if (btn) btn.classList.toggle('active', m === method);
-  });
-}
-
-function rpReceiptSelected(inp) {
-  var f = inp.files[0];
-  var lbl = document.getElementById('receiptFileName');
-  var zone = document.getElementById('receiptDropZone');
-  if (!f) return;
-  if (f.size > 5 * 1024 * 1024) {
-    alert('حجم الملف يتجاوز 5 ميجابايت');
-    inp.value = '';
-    return;
-  }
-  lbl.textContent = f.name;
-  zone.style.borderColor = '#16a34a';
-  zone.style.background  = '#f0fdf4';
-}
-
-/* ── Paymob ── */
-function rpInitPaymob(payMethod) {
-  payMethod = payMethod || document.getElementById('rpPayMethodVal').value;
-  var btn = document.getElementById('rpPaymobBtn');
-  if (btn) { btn.disabled = true; document.getElementById('rpPaymobBtnTxt').textContent = 'جاري التحضير...'; }
-
-  var form = document.getElementById('regForm');
-  var fd   = new FormData();
-  fd.append('amount',  _rp_amount);
-  fd.append('method',  payMethod === 'applepay' ? 'applepay' : 'card');
-  fd.append('ref',     'REG_' + Date.now());
-  fd.append('name',    (form.querySelector('[name=owner_name]')?.value || 'Guest').trim());
-  fd.append('email',   (form.querySelector('[name=email]')?.value || '').trim());
-  fd.append('phone',   (form.querySelector('[name=phone]')?.value || '0000000000').trim());
-
-  fetch('ajax_paymob_init.php', {method:'POST', body:fd})
-    .then(function(r){ return r.json(); })
-    .then(function(d) {
-      if (d.ok && d.iframe_url) {
-        document.getElementById('rpPaymobFrame').src = d.iframe_url;
-        document.getElementById('rpPaymobModal').style.display = 'flex';
-      } else {
-        alert(d.error || 'فشل الاتصال بـ Paymob');
-      }
-      if (btn) { btn.disabled = false; document.getElementById('rpPaymobBtnTxt').textContent = 'ادفع الآن'; }
-    })
-    .catch(function() {
-      alert('خطأ في الاتصال بالشبكة');
-      if (btn) { btn.disabled = false; }
-    });
-}
-
-function rpClosePaymob() {
-  document.getElementById('rpPaymobModal').style.display = 'none';
-  document.getElementById('rpPaymobFrame').src = '';
-}
-
-// استقبال نتيجة Paymob من iframe (pay_callback.php يُرسل postMessage)
-window.addEventListener('message', function(e) {
-  var d = e.data;
-  if (!d || (d.type !== 'PAYMOB_CALLBACK' && d.type !== 'PAYMOB_SUCCESS')) return;
-  rpClosePaymob();
-  if (d.success || d.type === 'PAYMOB_SUCCESS') {
-    document.getElementById('rpPayRefVal').value    = d.txn_id || d.ref || 'paymob_paid';
-    document.getElementById('rpPayMethodVal').value = 'paymob';
-    document.getElementById('regForm').submit();
-  } else {
-    var errEl = document.getElementById('rpPayError');
-    if (!errEl) {
-      errEl = document.createElement('div');
-      errEl.id = 'rpPayError';
-      errEl.className = 'alert alert-danger mt-2';
-      document.getElementById('rp-section-card').prepend(errEl);
-    }
-    errEl.textContent = 'فشل الدفع. يرجى المحاولة مرة أخرى.';
-  }
-});
-
-<?php if ($pp_on): ?>
-/* ── PayPal ── */
-document.addEventListener('DOMContentLoaded', function() {
-  if (!document.getElementById('paypal-button-container')) return;
-  paypal.Buttons({
-    createOrder: function() {
-      var fd = new FormData();
-      fd.append('amount', _rp_amount);
-      fd.append('ref', 'REG_' + Date.now());
-      return fetch('ajax_paypal_order.php', {method:'POST', body:fd})
-        .then(function(r){ return r.json(); })
-        .then(function(d) {
-          if (d.error) throw new Error(d.error);
-          return d.id;
-        });
-    },
-    onApprove: function(data) {
-      var fd = new FormData();
-      fd.append('order_id', data.orderID);
-      return fetch('ajax_paypal_capture.php', {method:'POST', body:fd})
-        .then(function(r){ return r.json(); })
-        .then(function(d) {
-          if (d.ok) {
-            document.getElementById('rpPayRefVal').value    = data.orderID;
-            document.getElementById('rpPayMethodVal').value = 'paypal';
-            document.getElementById('regForm').submit();
-          } else {
-            alert('فشل تأكيد الدفع. يرجى المحاولة مجدداً.');
-          }
-        });
-    },
-    onError: function(err) { alert('خطأ في PayPal: ' + err); }
-  }).render('#paypal-button-container');
-});
-<?php endif; ?>
 </script>
-
-<?php if ($pp_on): ?>
-<script src="https://www.paypal.com/sdk/js?client-id=<?= e($pp_cid) ?>&currency=SAR&locale=ar_SA&components=buttons" data-sdk-integration-source="button-factory"></script>
-<?php endif; ?>
 
 <?php include 'includes/footer.php'; ?>

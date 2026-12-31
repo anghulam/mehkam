@@ -87,14 +87,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($office['status'] === 'suspended') {
             $error = 'حساب مكتبك موقوف. يرجى التواصل مع الإدارة لتفعيل الاشتراك.';
         } elseif ($office['status'] === 'expired') {
-            $error = 'انتهى اشتراك مكتبك. يرجى التواصل مع الإدارة لتجديد الاشتراك.';
+            // انتهى الاشتراك — نسمح بالدخول ونوجّه لصفحة التجديد
+            $_SESSION['user_id']    = $user['id'];
+            $_SESSION['username']   = $user['username'];
+            $_SESSION['role']       = $user['role'];
+            $_SESSION['office_id']  = $office['id'];
+            $_SESSION['office_name']= $office['name'];
+            $_SESSION['renewal_required'] = true;
+            header("Location: office/renew.php"); exit;
         } elseif ($office['status'] === 'trial') {
             // تحقق من انتهاء التجربة
             if (!empty($office['subscription_end']) && strtotime($office['subscription_end']) < strtotime('today')) {
-                // أوقف المكتب
-                $conn->query("UPDATE offices SET status='suspended' WHERE id=".(int)$office['id']);
-                $conn->query("UPDATE users SET is_active=0 WHERE office_id=".(int)$office['id']);
-                $error = 'انتهت فترة التجربة المجانية. يرجى التواصل مع الإدارة لتفعيل اشتراكك.';
+                // انتهت التجربة — نسجّل الدخول ونحوّل لصفحة التجديد
+                $conn->query("UPDATE offices SET status='expired' WHERE id=".(int)$office['id']);
+                $_SESSION['user_id']    = $user['id'];
+                $_SESSION['username']   = $user['username'];
+                $_SESSION['role']       = $user['role'];
+                $_SESSION['office_id']  = $office['id'];
+                $_SESSION['office_name']= $office['name'];
+                $_SESSION['renewal_required'] = true;
+                header("Location: office/renew.php"); exit;
             } elseif (!$user['is_active']) {
                 $error = 'حسابك غير مفعّل. يرجى التواصل مع الإدارة.';
             } else {
