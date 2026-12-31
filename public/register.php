@@ -1207,10 +1207,6 @@ if (_nav) _nav.classList.add('scrolled');
               <span style="width:24px;height:24px;border-radius:50%;background:#1a3a6e;color:#fff;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">✓</span>
               بيانات المكتب
             </div>
-            <div style="flex:1;padding:14px 20px;font-size:13px;font-weight:600;color:#94a3b8;display:flex;align-items:center;gap:8px" id="subTabPay">
-              <span style="width:24px;height:24px;border-radius:50%;background:#e2e8f0;color:#94a3b8;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center" id="subTabPayCircle"><?= ($is_custom || $has_custom_in_list) ? '4' : '3' ?></span>
-              الدفع
-            </div>
           </div>
           <div class="rp-card-head" id="officeStepHead">
             <h2><i class="fas fa-building me-2"></i>بيانات مكتب المحاماة</h2>
@@ -1754,14 +1750,6 @@ document.addEventListener('DOMContentLoaded', function () {
       if (val !== p2.value) {
         e.preventDefault(); showInlineError('كلمتا المرور غير متطابقتين'); p2.focus(); return;
       }
-    }
-
-    // منع الإرسال إذا اختار دفع إلكتروني لم يكتمل
-    var method = document.getElementById('rpPayMethodVal').value;
-    if (method !== 'bank' && !document.getElementById('rpPayRefVal').value) {
-      e.preventDefault();
-      showInlineError('يرجى إتمام عملية الدفع الإلكتروني أولاً');
-      return;
     }
 
     // loading state
